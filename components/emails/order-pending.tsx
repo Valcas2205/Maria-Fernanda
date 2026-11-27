@@ -17,6 +17,7 @@ interface OrderPendingEmailProps {
   items: Array<{ name: string; quantity: number; price?: number }>;
   amountVes: number | null;
   amountUsd: number;
+  coupon?: { code: string; discountUsd: number } | null;
 }
 
 export const OrderPendingEmail: React.FC<Readonly<OrderPendingEmailProps>> = ({
@@ -25,6 +26,7 @@ export const OrderPendingEmail: React.FC<Readonly<OrderPendingEmailProps>> = ({
   items,
   amountVes,
   amountUsd,
+  coupon,
 }) => {
   return (
     <Html>
@@ -62,7 +64,14 @@ export const OrderPendingEmail: React.FC<Readonly<OrderPendingEmailProps>> = ({
           </Section>
 
           <Hr style={hrLight} />
-          
+
+          {coupon && coupon.discountUsd > 0 && (
+            <Section style={totalRow}>
+              <Text style={discountLabel}>Descuento ({coupon.code})</Text>
+              <Text style={discountAmount}>−${coupon.discountUsd.toFixed(2)}</Text>
+            </Section>
+          )}
+
           <Section style={totalRow}>
             <Text style={totalLabel}>Total a pagar</Text>
             <Text style={totalAmount}>
@@ -193,6 +202,19 @@ const totalAmount = {
   margin: '0',
   display: 'inline-block',
   width: '50%',
+  textAlign: 'right' as const,
+};
+
+const discountLabel = {
+  color: '#A7895C',
+  fontSize: '15px',
+  margin: '0 0 10px',
+  display: 'inline-block',
+  width: '50%',
+};
+
+const discountAmount = {
+  ...discountLabel,
   textAlign: 'right' as const,
 };
 

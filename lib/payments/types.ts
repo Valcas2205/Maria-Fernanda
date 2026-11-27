@@ -25,8 +25,20 @@ export interface CheckoutContext {
     product: CheckoutProduct | null
     amountUsd: number | null
     amountVes: number | null
+    coupon: CheckoutCoupon | null
   }
 }
+
+export interface CheckoutCoupon {
+  code: string
+  subtotalUsd: number
+  shippingUsd: number
+  discountUsd: number
+}
+
+export type CouponPreview =
+  | { valid: true; code: string; subtotalUsd: number; discountUsd: number; totalUsd: number }
+  | { valid: false; reason: string; message: string }
 
 export interface ContactPayload {
   firstName: string

@@ -24,6 +24,7 @@ interface AdminNewOrderEmailProps {
   items: Array<{ name: string; quantity: number }>;
   paymentReference: string;
   adminUrl: string;
+  coupon?: { code: string; discountUsd: number } | null;
 }
 
 export const AdminNewOrderEmail: React.FC<Readonly<AdminNewOrderEmailProps>> = ({
@@ -37,6 +38,7 @@ export const AdminNewOrderEmail: React.FC<Readonly<AdminNewOrderEmailProps>> = (
   items,
   paymentReference,
   adminUrl,
+  coupon,
 }) => {
   return (
     <Html>
@@ -64,6 +66,9 @@ export const AdminNewOrderEmail: React.FC<Readonly<AdminNewOrderEmailProps>> = (
             <Text style={paymentHeading}>Detalles del Pago</Text>
             <Text style={cardText}><strong>Método:</strong> <span style={{ textTransform: 'capitalize' }}>{paymentMethod}</span></Text>
             <Text style={cardText}><strong>Referencia:</strong> {paymentReference}</Text>
+            {coupon && coupon.discountUsd > 0 && (
+              <Text style={cardText}><strong>Cupón:</strong> {coupon.code} (−${coupon.discountUsd.toFixed(2)})</Text>
+            )}
             <Text style={cardText}><strong>Monto USD:</strong> ${amountUsd.toFixed(2)}</Text>
             {amountVes && <Text style={cardText}><strong>Monto Bs:</strong> Bs {amountVes.toFixed(2)}</Text>}
           </Section>

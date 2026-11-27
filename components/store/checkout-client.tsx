@@ -15,13 +15,25 @@ import {
   Lock,
   Copy,
   Check,
+  Tag,
+  X,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import {
-  issueCheckoutTokenAction,
+  tryIssueCheckoutTokenAction,
   upsertCheckoutCustomerAction,
   submitCheckoutPaymentAction,
+  validateCouponAction,
 } from '@/lib/payments/actions';
+
+type AppliedCoupon = {
+  code: string;
+  discountUsd: number;
+  // Subtotal con el que se validó: si el carrito cambia, el descuento ya no aplica tal cual.
+  subtotalUsd: number;
+};
+
+const roundUsd = (n: number): number => Math.round(n * 100) / 100;
 
 type StepKey = 'contact' | 'shipping' | 'payment-method' | 'confirm';
 
@@ -292,9 +304,72 @@ export function CheckoutClient() {
     docNumber: '',
   });
 
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [couponLoading, setCouponLoading] = useState(false);
+
+  const subtotalUsd = roundUsd(total);
   const shippingCost =
     hasPhysical && form.shippingRegion === 'internacional' ? USA_SHIPPING_COST_USD : 0;
-  const orderTotal = total + shippingCost;
+  // El descuento solo vale para el subtotal con el que se validó el cupón.
+  const discountUsd =
+    appliedCoupon && appliedCoupon.subtotalUsd === subtotalUsd
+      ? appliedCoupon.discountUsd
+      : 0;
+  // Monto sin descuento: es lo que se manda al backend, que aplica el cupón y firma el total.
+  const grossTotal = roundUsd(subtotalUsd + shippingCost);
+  const orderTotal = roundUsd(subtotalUsd - discountUsd + shippingCost);
+
+  // Si el carrito cambia con un cupón aplicado, se vuelve a validar con el nuevo subtotal.
+  useEffect(() => {
+    if (!appliedCoupon || appliedCoupon.subtotalUsd === subtotalUsd) return;
+    let cancelled = false;
+    validateCouponAction({ code: appliedCoupon.code, subtotalUsd })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.valid) {
+          setAppliedCoupon({ code: res.code, discountUsd: res.discountUsd, subtotalUsd });
+        } else {
+          setAppliedCoupon(null);
+          setCouponError(res.message);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAppliedCoupon(null);
+        setCouponError('No pudimos volver a validar el cupón. Aplícalo de nuevo.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedCoupon, subtotalUsd]);
+
+  async function applyCoupon() {
+    const code = couponInput.trim();
+    if (!code || couponLoading) return;
+    setCouponError('');
+    setCouponLoading(true);
+    try {
+      const res = await validateCouponAction({ code, subtotalUsd });
+      if (res.valid) {
+        setAppliedCoupon({ code: res.code, discountUsd: res.discountUsd, subtotalUsd });
+        setCouponInput('');
+      } else {
+        setCouponError(res.message);
+      }
+    } catch (err) {
+      console.error(err);
+      setCouponError('No pudimos validar el cupón. Intenta de nuevo en unos instantes.');
+    } finally {
+      setCouponLoading(false);
+    }
+  }
+
+  function removeCoupon() {
+    setAppliedCoupon(null);
+    setCouponError('');
+  }
 
   const isDocNumberRequired =
     form.paymentMethod !== 'zelle' && form.paymentMethod !== 'paypal';
@@ -426,12 +501,51 @@ export function CheckoutClient() {
     setError('');
     setLoading(true);
     try {
-      const { token } = await issueCheckoutTokenAction({
+      // Con cupón, amountUsd va SIN descontar: el backend aplica el descuento
+      // (solo sobre el subtotal, no el envío) y firma el total en el token.
+      const couponCode = discountUsd > 0 ? appliedCoupon?.code : undefined;
+      const issued = await tryIssueCheckoutTokenAction({
         subscriptionId: 'cart',
         timePeriod: 'one-time',
         surface: 'cart',
-        amountUsd: orderTotal,
+        amountUsd: grossTotal,
+        shippingUsd: shippingCost,
+        couponCode,
       });
+
+      if (!issued.ok) {
+        if (couponCode && issued.status === 400) {
+          // El cupón dejó de valer (venció, se desactivó…): lo quitamos y dejamos pagar sin él.
+          setAppliedCoupon(null);
+          setCouponError(issued.message);
+          setError(
+            `${issued.message} Quitamos el cupón; revisa el nuevo total ($${grossTotal.toFixed(2)}) y vuelve a confirmar.`,
+          );
+          return;
+        }
+        throw new Error(issued.message);
+      }
+
+      const { token } = issued;
+      const finalAmountUsd = issued.amountUsd ?? grossTotal;
+
+      if (Math.abs(finalAmountUsd - orderTotal) >= 0.01) {
+        // El backend firmó un total distinto al que vio la clienta: mostramos el nuevo
+        // total y pedimos confirmar otra vez antes de registrar el pago.
+        if (issued.coupon && couponCode) {
+          setAppliedCoupon({
+            code: issued.coupon.code,
+            discountUsd: issued.coupon.discountUsd,
+            subtotalUsd,
+          });
+        } else {
+          setAppliedCoupon(null);
+        }
+        setError(
+          `El total de tu pedido cambió a $${finalAmountUsd.toFixed(2)}. Revisa el monto a pagar y vuelve a confirmar.`,
+        );
+        return;
+      }
 
       const location = [form.address, form.city, form.state, form.country]
         .filter(Boolean)
@@ -464,6 +578,8 @@ export function CheckoutClient() {
         agency: form.agency,
         paymentReference: form.paymentReference,
         senderId: `${form.docType}${form.docNumber}`,
+        // El backend lo sobrescribe con el cupón firmado; va aquí para los correos.
+        coupon: issued.coupon,
       };
 
       const finalStatus = paymentMethod === 'pagomovil' ? 'verifying' : 'pending';
@@ -471,10 +587,10 @@ export function CheckoutClient() {
       const { status, paymentId } = await submitCheckoutPaymentAction(token, {
         customerId,
         method: paymentMethod,
-        amountUsd: orderTotal,
+        amountUsd: finalAmountUsd,
         amountVes:
           bcvRate && paymentMethod === 'pagomovil'
-            ? orderTotal * bcvRate
+            ? finalAmountUsd * bcvRate
             : undefined,
         metadata,
         status: finalStatus,
@@ -1189,17 +1305,95 @@ export function CheckoutClient() {
                   ))}
                 </div>
 
+                {/* Cupón de descuento */}
+                <div className="border-t border-border/50 pt-4 mb-4">
+                  {appliedCoupon ? (
+                    <div className="flex items-center justify-between gap-3 rounded-xl bg-secondary/10 px-4 py-3">
+                      <span className="flex items-center gap-2 text-sm font-semibold text-secondary">
+                        <Tag size={16} />
+                        {appliedCoupon.code}
+                        {couponLoading || discountUsd === 0 ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : null}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={removeCoupon}
+                        disabled={loading}
+                        className="flex items-center gap-1 text-xs font-bold text-[#5c4b32]/70 transition hover:text-red-600 disabled:opacity-60"
+                      >
+                        <X size={14} />
+                        Quitar
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-1.5">
+                      <label
+                        className="text-sm font-semibold text-[#5c4b32]"
+                        htmlFor="couponCode"
+                      >
+                        ¿Tienes un cupón?
+                      </label>
+                      <div className="flex gap-2">
+                        <Input
+                          size="lg"
+                          id="couponCode"
+                          name="couponCode"
+                          type="text"
+                          autoComplete="off"
+                          value={couponInput}
+                          onChange={(e) => {
+                            setCouponInput(e.target.value);
+                            if (couponError) setCouponError('');
+                          }}
+                          onKeyDown={(e) => {
+                            // Enter aplica el cupón en vez de enviar el pedido.
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              applyCoupon();
+                            }
+                          }}
+                          placeholder="Código"
+                          className="uppercase placeholder:normal-case"
+                        />
+                        <button
+                          type="button"
+                          onClick={applyCoupon}
+                          disabled={couponLoading || !couponInput.trim()}
+                          className="flex flex-shrink-0 items-center gap-2 rounded-xl border-2 border-secondary px-5 text-sm font-bold text-secondary transition hover:bg-secondary/10 disabled:opacity-50"
+                        >
+                          {couponLoading ? (
+                            <Loader2 size={16} className="animate-spin" />
+                          ) : null}
+                          Aplicar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {couponError && (
+                    <p className="mt-2 text-xs text-red-600">{couponError}</p>
+                  )}
+                </div>
+
                 <div className="border-t border-border/50 pt-4 mb-6">
-                  {shippingCost > 0 && (
+                  {(shippingCost > 0 || discountUsd > 0) && (
                     <div className="mb-3 flex flex-col gap-1 text-sm text-[#5c4b32]">
                       <div className="flex justify-between">
                         <span>Subtotal</span>
-                        <span>${total.toFixed(2)}</span>
+                        <span>${subtotalUsd.toFixed(2)}</span>
                       </div>
-                      <div className="flex justify-between">
-                        <span>Envío a EE. UU.</span>
-                        <span>${shippingCost.toFixed(2)}</span>
-                      </div>
+                      {discountUsd > 0 && appliedCoupon && (
+                        <div className="flex justify-between font-semibold text-secondary">
+                          <span>Descuento ({appliedCoupon.code})</span>
+                          <span>−${discountUsd.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {shippingCost > 0 && (
+                        <div className="flex justify-between">
+                          <span>Envío a EE. UU.</span>
+                          <span>${shippingCost.toFixed(2)}</span>
+                        </div>
+                      )}
                     </div>
                   )}
                   <div className="flex justify-between items-baseline">

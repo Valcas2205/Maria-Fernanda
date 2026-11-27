@@ -77,6 +77,7 @@ export async function POST(req: NextRequest) {
             items: payload.metadata?.items || [],
             amountUsd: payload.amountUsd,
             amountVes: payload.amountVes,
+            coupon: payload.metadata?.coupon ?? null,
           }) as React.ReactElement,
         });
       }
@@ -111,6 +112,7 @@ export async function POST(req: NextRequest) {
             payload.metadata?.paymentReference ||
             'N/A',
           adminUrl,
+          coupon: payload.metadata?.coupon ?? null,
         }) as React.ReactElement,
       });
 
