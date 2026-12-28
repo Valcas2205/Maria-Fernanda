@@ -6,6 +6,7 @@ import Link from "next/link"
 import { ShoppingBag, BookOpen, Star, Truck } from "lucide-react"
 import { Product } from "@/lib/products"
 import { useCart } from "@/lib/cart-context"
+import { NEW_YEAR_PROMO_LABEL } from "@/lib/new-year-promo"
 import { useState } from "react"
 
 interface Props {
@@ -13,7 +14,8 @@ interface Props {
 }
 
 export function FeaturedProduct({ product }: Props) {
-  const { addToCart } = useCart()
+  const { addToCart, withCurrentPrice } = useCart()
+  const { price, originalPrice } = withCurrentPrice(product)
   const [added, setAdded] = useState(false)
 
   function handleAdd() {
@@ -134,11 +136,18 @@ export function FeaturedProduct({ product }: Props) {
 
               {/* Features removed from here */}
 
+              {originalPrice && (
+                <p className="text-sm font-bold text-[#5c4b32]">{NEW_YEAR_PROMO_LABEL}</p>
+              )}
+
               {/* Price & CTA */}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                 <div className="flex items-baseline gap-1">
+                  {originalPrice && (
+                    <s className="mr-1 text-lg text-[#5c4b32]/60">${originalPrice.toFixed(2)}</s>
+                  )}
                   <span className="font-serif text-4xl font-bold text-[#A7895C]">
-                    ${product.price.toFixed(2)}
+                    ${price.toFixed(2)}
                   </span>
                   <span className="text-sm text-[#5c4b32]/60">USD</span>
                 </div>

@@ -9,6 +9,8 @@ export interface Product {
   description: string;
   longDescription: string;
   price: number;
+  /** Precio sin rebaja; solo está presente mientras hay una promoción activa. */
+  originalPrice?: number;
   images: string[];
   features: string[];
   badge: string;

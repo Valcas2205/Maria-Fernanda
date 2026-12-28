@@ -7,13 +7,15 @@ import Link from "next/link"
 import { ShoppingBag, Check, Download, Truck, Tablet, BookOpen, ArrowLeft } from "lucide-react"
 import { Product } from "@/lib/products"
 import { useCart } from "@/lib/cart-context"
+import { NEW_YEAR_PROMO_LABEL } from "@/lib/new-year-promo"
 
 interface Props {
   product: Product
 }
 
 export function ProductDetailClient({ product }: Props) {
-  const { addToCart, openCart } = useCart()
+  const { addToCart, openCart, withCurrentPrice } = useCart()
+  const { price, originalPrice } = withCurrentPrice(product)
   const [added, setAdded] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
@@ -205,9 +207,15 @@ export function ProductDetailClient({ product }: Props) {
 
             {/* Action box: Price + Quantity + Button */}
             <div className="rounded-3xl border-2 border-[#A7895C]/15 bg-white/60 backdrop-blur-md p-6 md:p-8 flex flex-col gap-6 shadow-sm">
+              {originalPrice && (
+                <p className="-mb-3 text-sm font-bold text-[#5c4b32]">{NEW_YEAR_PROMO_LABEL}</p>
+              )}
               <div className="flex items-baseline gap-2">
+                {originalPrice && (
+                  <s className="text-xl text-[#5c4b32]/60">${originalPrice.toFixed(2)}</s>
+                )}
                 <span className="font-serif text-4xl md:text-5xl font-bold text-[#A7895C]">
-                  ${product.price.toFixed(2)}
+                  ${price.toFixed(2)}
                 </span>
                 <span className="text-base text-[#5c4b32]/60 font-medium">USD</span>
               </div>

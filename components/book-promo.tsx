@@ -6,6 +6,9 @@ import { motion } from 'framer-motion';
 import { BookOpen, Tablet, ArrowRight, ShoppingCart } from 'lucide-react';
 import { useCart } from '@/lib/cart-context';
 import { products } from '@/lib/products';
+import { NEW_YEAR_PROMO_LABEL } from '@/lib/new-year-promo';
+
+const book = products.find((p) => p.type === 'physical')!;
 
 const ebooks = [
   {
@@ -31,7 +34,8 @@ const ebooks = [
 ];
 
 export function BookPromo() {
-  const { addToCart } = useCart();
+  const { addToCart, withCurrentPrice } = useCart();
+  const { price, originalPrice } = withCurrentPrice(book);
   return (
     <section
       id="tienda-promo"
@@ -119,9 +123,19 @@ export function BookPromo() {
                     Un viaje hacia tu bienestar emocional. Acompañamiento desde
                     la psicología aplicada a tu vida cotidiana.
                   </p>
+                  {originalPrice && (
+                    <p className="mt-4 text-sm font-bold text-[#5c4b32]">
+                      {NEW_YEAR_PROMO_LABEL}
+                    </p>
+                  )}
                   <div className="mt-6 flex items-center justify-between">
                     <span className="font-serif text-3xl font-bold text-[#A7895C]">
-                      $25.99
+                      {originalPrice && (
+                        <s className="mr-2 text-base font-normal text-[#5c4b32]/60">
+                          ${originalPrice.toFixed(2)}
+                        </s>
+                      )}
+                      ${price.toFixed(2)}
                     </span>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#A7895C] px-5 py-2.5 text-sm font-bold text-white transition-all duration-300 group-hover:gap-3 group-hover:bg-[#A7895C]/90">
                       Ver herramienta

@@ -88,6 +88,11 @@ export function CartDrawer() {
                             {item.product.name}
                           </h3>
                           <p className="text-sm font-medium text-secondary">
+                            {item.product.originalPrice && (
+                              <s className="mr-1.5 text-sm font-normal text-[#5c4b32]/60">
+                                ${item.product.originalPrice.toFixed(2)}
+                              </s>
+                            )}
                             ${item.product.price.toFixed(2)}
                           </p>
                         </div>
