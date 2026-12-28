@@ -11,12 +11,14 @@ interface Props {
   products: Product[]
 }
 
-export function RelatedProducts({ products }: Props) {
-  const { addToCart } = useCart()
+export function RelatedProducts({ products: catalogProducts }: Props) {
+  const { addToCart, withCurrentPrice } = useCart()
+  const products = catalogProducts.map(withCurrentPrice)
   const [addedIds, setAddedIds] = useState<string[]>([])
 
   function handleAdd(product: Product) {
-    addToCart(product)
+    // El carrito guarda el precio de catálogo y aplica la rebaja por su cuenta.
+    addToCart(catalogProducts.find((p) => p.id === product.id) ?? product)
     setAddedIds((prev) => [...prev, product.id])
     setTimeout(() => {
       setAddedIds((prev) => prev.filter((id) => id !== product.id))
@@ -60,6 +62,9 @@ export function RelatedProducts({ products }: Props) {
                   </p>
                   <div className="flex items-center justify-between">
                     <span className="font-serif text-xl font-bold text-[#A7895C]">
+                      {product.originalPrice && (
+                        <s className="mr-1.5 text-sm font-normal text-[#5c4b32]/60">${product.originalPrice.toFixed(2)}</s>
+                      )}
                       ${product.price.toFixed(2)} <span className="text-xs text-[#5c4b32]/50">USD</span>
                     </span>
                     <button

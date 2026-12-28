@@ -106,6 +106,11 @@ export function CartPageClient() {
 
                         <div className="flex items-center gap-3">
                           <span className="font-serif text-xl font-bold text-[#A7895C]">
+                            {item.product.originalPrice && (
+                              <s className="mr-1.5 text-sm font-normal text-[#5c4b32]/60">
+                                ${(item.product.originalPrice * item.quantity).toFixed(2)}
+                              </s>
+                            )}
                             ${(item.product.price * item.quantity).toFixed(2)}
                           </span>
                           <button

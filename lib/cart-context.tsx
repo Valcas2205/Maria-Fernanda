@@ -1,6 +1,8 @@
 "use client"
 
 import { createContext, useContext, useReducer, useEffect, useState, ReactNode } from "react"
+import { usePathname } from "next/navigation"
+import { applyNewYearPromo, isNewYearPromoActive } from "./new-year-promo"
 import { Product, products as dbProducts } from "./products"
 
 export interface CartItem {
@@ -61,6 +63,8 @@ interface CartContextValue {
   items: CartItem[]
   total: number
   itemCount: number
+  /** Devuelve el producto con el precio vigente (rebajado si hay promoción). */
+  withCurrentPrice: (product: Product) => Product
   addToCart: (product: Product) => void
   removeFromCart: (productId: string) => void
   updateQuantity: (productId: string, quantity: number) => void
@@ -75,6 +79,17 @@ const CartContext = createContext<CartContextValue | null>(null)
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(cartReducer, { items: [] })
   const [isCartOpen, setIsCartOpen] = useState(false)
+  const [promoActive, setPromoActive] = useState(false)
+  const inCheckout = usePathname()?.startsWith("/tienda/checkout") ?? false
+
+  // La fecha se revisa en el navegador: las páginas de la tienda se generan
+  // estáticas y la rebaja tiene que terminar sola.
+  useEffect(() => {
+    const check = () => setPromoActive(isNewYearPromoActive(Date.now(), inCheckout))
+    check()
+    const id = window.setInterval(check, 60_000)
+    return () => window.clearInterval(id)
+  }, [inCheckout])
 
   // Hydrate from localStorage on mount
   useEffect(() => {
@@ -104,7 +119,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("teub-cart", JSON.stringify(state.items))
   }, [state.items])
 
-  const total = state.items.reduce(
+  // El estado guarda siempre el precio de catálogo; la rebaja se aplica al leer.
+  const withCurrentPrice = (product: Product) =>
+    promoActive ? applyNewYearPromo(product) : product
+  const items = state.items.map((item) => ({
+    ...item,
+    product: withCurrentPrice(item.product),
+  }))
+
+  const total = items.reduce(
     (sum, item) => sum + item.product.price * item.quantity,
     0
   )
@@ -114,9 +137,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return (
     <CartContext.Provider
       value={{
-        items: state.items,
+        items,
         total,
         itemCount,
+        withCurrentPrice,
         addToCart: (product) => {
           dispatch({ type: "ADD", product })
           setIsCartOpen(true)
